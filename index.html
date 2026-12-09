@@ -8,102 +8,77 @@
   <style>
     :root {
       color-scheme: dark;
-      background: #0c1010;
+      background: #101413;
     }
 
     body { margin: 0; }
 
-    .scene {
-      position: relative;
-      height: 100vh;
-      height: 100lvh;
+    .field {
+      position: fixed;
+      inset: 0;
       overflow: hidden;
+      background: radial-gradient(circle, #9fb6a326 .75px, transparent 1px) center / 18px 18px;
     }
 
-    .scene img {
+    .field canvas {
       display: block;
       width: 100%;
       height: 100%;
-      object-fit: cover;
-      object-position: 62% 50%;
     }
+
+    .live main { height: 300vh; height: 300svh; }
 
     .identity {
       position: fixed;
       inset: 0;
       display: flex;
       align-items: center;
-      padding-inline: 8%;
+      padding-inline: 6.5%;
       pointer-events: none;
-      background: linear-gradient(90deg, #080e10ef 0%, #080e10cc 25%, #080e1052 54%, transparent 80%);
+      background: radial-gradient(ellipse 40% 22% at 23% 50%, #101413ed 12%, #101413be 45%, transparent);
     }
 
     .identity img {
       display: block;
-      width: min(43vw, 680px);
+      width: min(35vw, 600px);
       height: auto;
     }
 
-    @media (prefers-reduced-motion: no-preference) {
-      .enhanced main { height: 300vh; height: 300lvh; }
-      .enhanced .scene { position: fixed; inset: 0; }
-      .enhanced .scene:not(:first-child) { opacity: 0; }
+    .scan-position {
+      position: fixed;
+      bottom: max(5%, env(safe-area-inset-bottom));
+      left: 6.5%;
+      width: 68px;
+      height: 2px;
+      background: repeating-linear-gradient(to right, #768078 0 2px, transparent 2px 6px);
+      pointer-events: none;
+    }
+
+    .scan-position::after {
+      content: "";
+      display: block;
+      width: 8px;
+      height: 2px;
+      background: #e77961;
+      transform: translateX(var(--travel, 0px));
     }
 
     @media (max-aspect-ratio: 4/5) {
       .identity {
         align-items: flex-start;
         padding-top: 16svh;
-        background: linear-gradient(180deg, #080e10e8, #080e10bc 26%, #080e1030 49%, transparent 67%);
+        background: radial-gradient(ellipse 75% 18% at 42% 22%, #101413ed 12%, #101413be 45%, transparent);
       }
-      .identity img { width: min(78vw, 520px); }
+      .identity img { width: min(74vw, 520px); }
     }
   </style>
 </head>
 <body>
   <main>
-    <div class="scene"><img src="assets/technology/circuitry.webp" alt="" width="2000" height="1333" fetchpriority="high"></div>
-    <div class="scene"><img src="assets/technology/processor.webp" alt="" width="2000" height="1500"></div>
-    <div class="scene"><img src="assets/technology/compute.webp" alt="" width="2000" height="1122"></div>
+    <div class="field" aria-hidden="true"><canvas></canvas></div>
     <div class="identity"><img src="assets/brand/madakasi-overlay.png" alt="Madakasi" width="1440" height="424"></div>
+    <div class="scan-position" aria-hidden="true"></div>
   </main>
-  <script>
-    const scenes = [...document.querySelectorAll('.scene')];
-    const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-    const clamp = value => Math.min(1, Math.max(0, value));
-    let frame = 0;
-
-    function render() {
-      frame = 0;
-      const range = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      const position = clamp(scrollY / Math.max(range, 1)) * (scenes.length - 1);
-      scenes.forEach((scene, index) => {
-        const local = position - index;
-        const blend = index === 0 ? 1 : clamp((local + 0.87) / 0.74);
-        scene.style.opacity = blend * blend * (3 - 2 * blend);
-        scene.firstElementChild.style.transform = `scale(${1 + 0.12 * clamp((local + 1) / 2)})`;
-      });
-    }
-
-    function schedule() {
-      if (motion.matches && !frame) frame = requestAnimationFrame(render);
-    }
-
-    function configure() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      document.documentElement.classList.toggle('enhanced', motion.matches);
-      if (motion.matches) render();
-      else scenes.forEach(scene => {
-        scene.style.removeProperty('opacity');
-        scene.firstElementChild.style.removeProperty('transform');
-      });
-    }
-
-    configure();
-    addEventListener('scroll', schedule, { passive: true });
-    addEventListener('resize', schedule);
-    motion.addEventListener('change', configure);
-  </script>
+  <script src="field.js"></script>
 </body>
 </html>
