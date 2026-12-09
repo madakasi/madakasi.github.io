@@ -5,6 +5,8 @@
 
   const indicator = document.querySelector('.scan-position');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const hover = matchMedia('(any-hover: hover) and (any-pointer: fine)');
+  let wake = null;
   const clamp = value => Math.max(0, Math.min(1, value));
   const smooth = value => value * value * (3 - 2 * value);
   const tau = Math.PI * 2;
@@ -63,16 +65,31 @@
     const ringWeight = 1 - wave;
     const waveWeight = wave - bus;
     const size = Math.max(1.25, Math.min(radiusX, radiusY) * 0.006);
+    const reach = Math.min(100, Math.max(56, radiusY * 0.18));
+    const reachSquared = reach * reach;
     context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
     for (const point of samples) {
       const { horizontal, vertical, radial, ring, envelope, logic, edge } = point;
       const pulse = (1 + Math.cos(radial * 69 - time * 1.5 + 0.75 * Math.cos(point.angle * 2 + time * 0.35))) * 0.5;
       const signal = 0.43 * vertical + envelope * (0.32 * point.carrier + 0.15 * Math.sin(horizontal * 5 + vertical * 3 - time * 0.7));
       const packet = (1 + Math.cos(horizontal * 10 - time * 1.3 + vertical * 6)) * 0.5;
-      const ink = ringWeight * ring * (0.10 + 0.88 * pulse ** 2) + waveWeight * edge * (0.32 + 0.62 * packet) + bus * edge * (0.28 + (point.active ? 0.67 : 0.33) * packet);
+      let ink = ringWeight * ring * (0.10 + 0.88 * pulse ** 2) + waveWeight * edge * (0.32 + 0.62 * packet) + bus * edge * (0.28 + (point.active ? 0.67 : 0.33) * packet);
+      let positionX = centerX + radiusX * horizontal * (1 + 0.14 * wave);
+      let positionY = centerY + radiusY * (ringWeight * vertical + waveWeight * signal + bus * logic);
+      if (wake && wake.strength > 0) {
+        const offsetX = positionX - wake.centerX;
+        const offsetY = positionY - wake.centerY;
+        const distanceSquared = offsetX * offsetX + offsetY * offsetY;
+        if (distanceSquared < reachSquared) {
+          const distance = Math.sqrt(distanceSquared / reachSquared);
+          const falloff = (1 - smooth(distance)) * wake.strength * 0.22;
+          const ripple = Math.sin(tau * (distance * 1.2 - time));
+          positionX += falloff * (wake.pullX + offsetX * ripple * 0.42 - offsetY * ringWeight * 0.34);
+          positionY += falloff * (wake.pullY + offsetY * ripple * 0.42 + offsetX * ringWeight * 0.34);
+          ink += (1 - ink) * falloff * (0.16 + 0.17 * (1 + ripple));
+        }
+      }
       if (ink < 0.045) continue;
-      const positionX = centerX + radiusX * horizontal * (1 + 0.14 * wave);
-      const positionY = centerY + radiusY * (ringWeight * vertical + waveWeight * signal + bus * logic);
       const side = size * (0.65 + 0.67 * ink);
       context.globalAlpha = ink;
       const heat = point.active ? bus * smooth(clamp((packet - 0.65) / 0.35)) : 0;
@@ -82,11 +99,38 @@
     context.globalAlpha = 1;
   }
 
+  function trackPointer(event) {
+    if (reduced.matches || !hover.matches || event.pointerType === 'touch') return;
+    const { clientX, clientY } = event;
+    if (!wake) {
+      wake = { centerX: clientX, centerY: clientY, targetX: clientX, targetY: clientY, pullX: 0, pullY: 0, strength: 0 };
+    }
+    wake.targetX = clientX;
+    wake.targetY = clientY;
+  }
+
+  function advanceWake(seconds) {
+    if (!wake) return;
+    const deltaX = wake.targetX - wake.centerX;
+    const deltaY = wake.targetY - wake.centerY;
+    const distance = Math.hypot(deltaX, deltaY);
+    const follow = 1 - Math.exp(-seconds * 13);
+    wake.centerX += deltaX * follow;
+    wake.centerY += deltaY * follow;
+    const limit = 48 / Math.max(distance, 48);
+    wake.pullX = deltaX * limit;
+    wake.pullY = deltaY * limit;
+    wake.strength = Math.max(clamp(distance / 48), wake.strength * Math.exp(-seconds * 8));
+    if (wake.strength < 0.005) wake.strength = 0;
+  }
+
   function tick(now) {
     frame = 0;
     if (reduced.matches || document.hidden) return;
     if (!previous || now - previous >= 32) {
-      if (previous) elapsed += Math.min(now - previous, 80) / 1000;
+      const seconds = previous ? Math.min(now - previous, 80) / 1000 : 0;
+      elapsed += seconds;
+      advanceWake(seconds);
       previous = now;
       paint(elapsed);
     }
@@ -102,6 +146,7 @@
 
   function configure() {
     cancelAnimationFrame(frame);
+    wake = null;
     frame = 0;
     previous = 0;
     readScroll();
@@ -111,6 +156,8 @@
   document.documentElement.classList.add('live');
   resize();
   configure();
+  addEventListener('pointermove', trackPointer, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { wake = null; });
   addEventListener('scroll', readScroll, { passive: true });
   addEventListener('resize', resize);
   document.addEventListener('visibilitychange', configure);
